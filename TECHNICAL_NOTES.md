@@ -3,11 +3,11 @@
 ## 1. Architecture Overview
 
 ### Components
-- **Cloud REST client** (`custom_components/v2c_cloud/v2c_cloud.py`) wraps the documented endpoints at `https://v2c.cloud/kong/v2c_service`, normalises responses, enforces retry/backoff and caches pairings, RFID lists and firmware version.
+- **Cloud REST client** (`custom_components/v2c_cloud/v2c_cloud.py`) wraps the documented endpoints at `https://v2c.cloud/kong/v2c_service`, normalises responses, enforces retry/backoff and caches pairings, RFID lists, power profiles and firmware version.
 - **Local API helper** (`custom_components/v2c_cloud/local_api.py`) resolves the device IP, polls `http://<ip>/RealTimeData`, fetches keywords absent from that payload (`LogoLED`, `LightLED`) via `GET /read/<keyword>`, sends write commands via `http://<ip>/write/KeyWord=Value` and raises `V2CLocalApiError` on LAN issues. Write keywords are checked against `WRITEABLE_KEYWORDS`, a whitelist mirroring the Trydan Datamanager spec — unknown keywords are rejected before the request is built.
 - **Shared networking helper** (`custom_components/v2c_cloud/_net.py::validate_private_ip`) centralises the SSRF guard used by the config flow, the local fetch and the local write paths. The guard rejects unparseable addresses and any IP that is not `is_private`, or that is loopback / link-local / unspecified (Python 3.11+ classifies `169.254.x.x` as `is_private=True`, so an explicit `is_link_local` check is required).
 - **Config flow** collects the API key, validates it and stores a deterministic unique ID while always targeting the fixed V2C Cloud endpoint.
-- **Cloud coordinator** (`DataUpdateCoordinator`) handles pairing/device polling with an adaptive interval (`ceil(devices * 86400 / 850)` seconds, min 90 s) to keep calls under the V2C 1000/day limit while leaving headroom for manual commands.
+- **Cloud coordinator** (`DataUpdateCoordinator`) handles pairing/device polling with an adaptive interval (`ceil(devices * 86400 / 850)` seconds, min 90 s) to keep calls under the V2C 1000/day limit while leaving headroom for manual commands. Power profiles are read every 30 minutes per charger on the account (`POWER_PROFILES_REFRESH_INTERVAL`, at most 48 calls/day in total); `mark_power_profiles_stale` forces a new read after a change made from Home Assistant.
 - **Local coordinators** are created on demand per device, polling `/RealTimeData` at the user-configured interval (default 30 s, range 5-300 s via the `local_update_interval` option) for LAN devices, or every 120 s for cloud-only (4G) chargers. All entities consuming local telemetry share the same coordinator instance to avoid duplicate requests. The `_async_options_updated` listener applies live interval changes without requiring a reload.
 - **LAN-vs-cloud router** (`_async_route_local_or_cloud` in `__init__.py`, added in 1.3.0) is shared by the new control services (start/pause charge, intensity, locked, dynamic). It prefers the LAN write keyword when a `fallback_ip` is configured, falls back transparently to the corresponding cloud endpoint when the LAN call raises `V2CLocalApiError`, and skips the LAN attempt entirely when the entry is flagged as cloud-only. Path selection is logged at DEBUG.
 - **Platforms** (binary_sensor, sensor, switch, number, select, button) inherit from `V2CEntity`, which exposes helpers for coordinator data, pairing metadata and case-insensitive lookups. Entities prefer local data whenever available, falling back to the cloud payload, and local-only entities register as listeners on their per-device local coordinator so the UI gets refreshed immediately after each LAN poll.
@@ -33,6 +33,7 @@ coordinator.data = {
             "reported": dict | None,
             "reported_raw": Any,
             "rfid_cards": list | None,
+            "power_profiles": list | None,
             "version": str | None,
             "additional": {
                 "reported_lower": dict,
@@ -40,6 +41,7 @@ coordinator.data = {
                 "rfid_cards_raw": Any,
                 "_rfid_last_success": float,
                 "_rfid_next_refresh": float,
+                "_power_profiles_next_refresh": float,
                 "_version_next_refresh": float,
                 "version_info": dict | None,
                 "static_ip": str | None,

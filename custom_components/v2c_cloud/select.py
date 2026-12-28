@@ -21,7 +21,7 @@ from .const import (
     LANGUAGES,
     SLAVE_TYPES,
 )
-from .entity import V2CEntity, _OptimisticHoldMixin
+from .entity import V2CEntity, _OptimisticHoldMixin, coerce_bool
 from .local_api import (
     LAN_ONLY_KEYS,
     V2CLocalApiError,
@@ -30,7 +30,7 @@ from .local_api import (
     get_local_data,
     get_local_value,
 )
-from .v2c_cloud import V2CError
+from .v2c_cloud import V2CError, mark_power_profiles_stale
 
 if TYPE_CHECKING:
     from . import V2CEntryRuntimeData
@@ -169,6 +169,9 @@ async def async_setup_entry(
             )
         )
         entities.extend(device_selects)
+        entities.append(
+            V2CPowerProfileSelect(coordinator, client, runtime_data, device_id)
+        )
 
     async_add_entities(entities)
 
@@ -329,3 +332,82 @@ class V2CEnumSelect(_OptimisticHoldMixin, V2CEntity, SelectEntity):
             and self._is_within_hold()
             and resolved != self._optimistic_value
         )
+
+
+class V2CPowerProfileSelect(_OptimisticHoldMixin, V2CEntity, SelectEntity):
+    """
+    Active power profile, chosen among the profiles saved for the charger.
+
+    Profiles only exist in the V2C Cloud: no LAN keyword reads or sets them.
+    """
+
+    _attr_translation_key = "power_profile"
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        client: V2CClient,
+        runtime_data: V2CEntryRuntimeData,
+        device_id: str,
+    ) -> None:
+        """Initialise the select entity."""
+        super().__init__(coordinator, client, device_id)
+        self._runtime_data = runtime_data
+        self._attr_unique_id = f"v2c_{device_id}_power_profile"
+        self._optimistic_option: str | None = None
+        self._last_command_ts = None
+
+    @property
+    def _profiles(self) -> list[dict[str, Any]]:
+        return [
+            p for p in self.device_state.get("power_profiles") or [] if p.get("name")
+        ]
+
+    @property
+    def available(self) -> bool:
+        """Return True once the profiles have been read and the cloud is usable."""
+        return (
+            self._runtime_data.cloud_commands_available
+            and self.coordinator.last_update_success
+            and self.device_state.get("power_profiles") is not None
+        )
+
+    @property
+    def options(self) -> list[str]:
+        """Return the names of the saved profiles."""
+        return [str(profile["name"]) for profile in self._profiles]
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the active profile, or None when no profile is active."""
+        if self._is_within_hold() and self._optimistic_option in self.options:
+            return self._optimistic_option
+        for profile in self._profiles:
+            if coerce_bool(profile.get("active")):
+                return str(profile["name"])
+        return None
+
+    async def async_select_option(self, option: str) -> None:
+        """Activate the given profile."""
+        self._optimistic_option = option
+        token = self._record_command()
+        self.async_write_ha_state()
+        try:
+            await self._async_call_and_refresh(self._async_activate(option))
+        except (V2CError, HomeAssistantError) as err:
+            if self._is_latest_command(token):
+                self._clear_command()
+                self.async_write_ha_state()
+            if isinstance(err, HomeAssistantError):
+                raise
+            raise HomeAssistantError(str(err)) from err
+
+    async def _async_activate(self, option: str) -> None:
+        try:
+            await self._client.async_activate_personal_power_profile(
+                self._device_id, option
+            )
+        finally:
+            # Also after a failure: a timed-out request may have been applied.
+            mark_power_profiles_stale(self.device_state)

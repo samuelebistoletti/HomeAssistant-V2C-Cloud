@@ -142,6 +142,9 @@ Entities backed by a cloud-only endpoint (marked *cloud* below, plus the diagnos
 - Language (cloud `/device/language`)
 - Dynamic power mode (local `/write/DynamicPowerMode`, instant sync from realtime telemetry)
 - Charge mode — monophasic / threephasic / mixed (local `/write/ChargeMode`)
+- Power profile (cloud `/device/personalicepower`) — shows the active profile and
+  activates another saved one. Changes made in the V2C app appear within about
+  30 minutes per charger on the account.
 
 ### Number Entities
 - Current intensity (local `/write/Intensity`)
@@ -190,10 +193,12 @@ Entities backed by a cloud-only endpoint (marked *cloud* below, plus the diagnos
 | Service | Endpoint | Description |
 | --- | --- | --- |
 | `v2c_cloud.create_power_profile` | `/device/savepersonalicepower/v2` | Create a personalised power profile (JSON payload). |
-| `v2c_cloud.update_power_profile` | `/device/personalicepower/v2` (POST) | Update an existing profile. |
-| `v2c_cloud.get_power_profile` | `/device/personalicepower/v2` (GET) | Retrieve a profile by `updateAt`. |
+| `v2c_cloud.update_power_profile` | `/device/personalicepower/v2` (POST) | Activate a saved profile. The `profile` payload is required but ignored: send `{}`. |
+| `v2c_cloud.get_power_profile` | `/device/personalicepower/v2` (GET) | Retrieve the active profile. Fails when none is active. |
 | `v2c_cloud.delete_power_profile` | `/device/personalicepower/v2` (DELETE) | Delete a profile by name and timestamp. |
 | `v2c_cloud.list_power_profiles` | `/device/personalicepower/all` | List all personalised profiles. |
+
+`updated_at` is in milliseconds since the Unix epoch and must be later than the last profile change, otherwise the V2C Cloud ignores the request.
 
 ### Statistics & Diagnostics
 | Service | Endpoint | Description |

@@ -218,6 +218,9 @@
       },
       "charge_mode": {
         "name": "Modo de carga"
+      },
+      "power_profile": {
+        "name": "Perfil de potencia"
       }
     },
     "number": {
@@ -320,12 +323,12 @@
       "description": "Guarda un nuevo perfil de potencia personalizado (v2)."
     },
     "update_power_profile": {
-      "name": "Actualizar perfil de potencia",
-      "description": "Actualiza un perfil de potencia personalizado existente (v2)."
+      "name": "Activar perfil de potencia",
+      "description": "Activa un perfil de potencia guardado (v2). Para cambiar su contenido, vuelve a guardarlo con el mismo nombre."
     },
     "get_power_profile": {
       "name": "Obtener perfil de potencia",
-      "description": "Recupera un perfil de potencia personalizado mediante su timestamp."
+      "description": "Recupera el perfil de potencia activo. Falla si no hay ninguno activo."
     },
     "delete_power_profile": {
       "name": "Eliminar perfil de potencia",

@@ -28,6 +28,9 @@ RFID_REFRESH_INTERVAL = 6 * 3600  # seconds
 RFID_RETRY_INTERVAL = 30 * 60  # seconds
 VERSION_REFRESH_INTERVAL = 12 * 3600  # seconds
 VERSION_RETRY_INTERVAL = 60 * 60  # seconds
+# Multiplied by the number of chargers on the account, so that reading the
+# profiles costs at most 48 calls/day in total rather than 48 per charger.
+POWER_PROFILES_REFRESH_INTERVAL = 30 * 60  # seconds
 
 
 class V2CError(Exception):
@@ -137,6 +140,7 @@ class V2CDeviceState:
     reported_raw: Any | None = None
     reported: dict[str, Any] | None = None
     rfid_cards: list[dict[str, Any]] | None = None
+    power_profiles: list[dict[str, Any]] | None = None
     version: str | None = None
     additional: dict[str, Any] = field(default_factory=dict)
 
@@ -150,6 +154,7 @@ class V2CDeviceState:
             "reported_raw": self.reported_raw,
             "reported": self.reported,
             "rfid_cards": self.rfid_cards,
+            "power_profiles": self.power_profiles,
             "version": self.version,
             "additional": self.additional,
         }
@@ -683,7 +688,13 @@ class V2CClient:
         update_at: str,
         profile: dict[str, Any],
     ) -> Any:
-        """Update a personalised power profile (v2)."""
+        """
+        Activate a personalised power profile (v2).
+
+        Despite the name, V2C documents this endpoint as activating the saved
+        profile called ``name``: the body is required but ignored. Contents
+        are changed by saving the profile again under the same name.
+        """
         params = {"name": name, "updateAt": update_at}
         return await self._device_command(
             "/device/personalicepower/v2",
@@ -692,6 +703,19 @@ class V2CClient:
             json_body=profile,
             device_param="id",
         )
+
+    async def async_activate_personal_power_profile(
+        self, device_id: str, name: str
+    ) -> None:
+        """Make a saved power profile the active one."""
+        result = await self.async_update_personal_power_profile(
+            device_id, name, str(int(time.time() * 1000)), {}
+        )
+        # HTTP 208 is a success status, but it means the change was discarded.
+        if isinstance(result, str) and "too old" in result.lower():
+            raise V2CRequestError(
+                f"V2C Cloud did not activate power profile {name!r}: {result}"
+            )
 
     async def async_get_personal_power_profile(
         self,
@@ -853,11 +877,19 @@ class V2CClient:
         )
 
 
+def mark_power_profiles_stale(device_state: dict[str, Any]) -> None:
+    """Have the next coordinator refresh read the power profiles again."""
+    additional = device_state.get("additional")
+    if isinstance(additional, dict):
+        additional["_power_profiles_next_refresh"] = 0.0
+
+
 async def _fetch_single_device_state(  # noqa: C901
     client: V2CClient,
     pairing: dict[str, Any],
     previous_devices: dict[str, dict[str, Any]] | None,
     now: float,
+    device_count: int = 1,
 ) -> dict[str, Any]:
     """Fetch and assemble state for a single device. Raises V2CRateLimitError if rate-limited."""
     device_id = pairing["deviceId"]
@@ -881,6 +913,11 @@ async def _fetch_single_device_state(  # noqa: C901
         next_version_refresh or 0
     )
 
+    previous_profiles = previous_state.get("power_profiles")
+    refresh_profiles = now >= float(
+        state.additional.get("_power_profiles_next_refresh") or 0
+    )
+
     # Fire all needed API calls in parallel.
     coro_keys: list[str] = ["reported", "currentstatecharge"]
     coros: list[Any] = [
@@ -893,6 +930,9 @@ async def _fetch_single_device_state(  # noqa: C901
     if refresh_version:
         coro_keys.append("version")
         coros.append(client.async_get_version(device_id))
+    if refresh_profiles:
+        coro_keys.append("power_profiles")
+        coros.append(client.async_list_personal_power_profiles(device_id))
 
     gather_results = await asyncio.gather(*coros, return_exceptions=True)
     result_map: dict[str, Any] = dict(zip(coro_keys, gather_results, strict=True))
@@ -1023,6 +1063,23 @@ async def _fetch_single_device_state(  # noqa: C901
     else:
         state.rfid_cards = previous_cards
 
+    # --- Process power profiles ---
+    state.power_profiles = previous_profiles
+    if refresh_profiles:
+        profiles_outcome: Any = result_map.get("power_profiles")
+        if isinstance(profiles_outcome, list):
+            state.power_profiles = [
+                profile for profile in profiles_outcome if isinstance(profile, dict)
+            ]
+        else:
+            # The cloud answers 400 for some chargers; keep the last known list.
+            _LOGGER.debug(
+                "Failed to fetch power profiles for %s: %s", device_id, profiles_outcome
+            )
+        state.additional["_power_profiles_next_refresh"] = (
+            now + POWER_PROFILES_REFRESH_INTERVAL * device_count
+        )
+
     # --- Process firmware version ---
     if refresh_version:
         version_outcome: Any = result_map.get("version")
@@ -1083,7 +1140,9 @@ async def async_gather_devices_state(
     now = time.time()
     valid_pairings = [p for p in pairings if p.get("deviceId")]
     tasks = [
-        _fetch_single_device_state(client, pairing, previous_devices, now)
+        _fetch_single_device_state(
+            client, pairing, previous_devices, now, len(valid_pairings)
+        )
         for pairing in valid_pairings
     ]
     raw_results = await asyncio.gather(*tasks, return_exceptions=True)

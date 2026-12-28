@@ -46,6 +46,7 @@ def _make_client(
         if current_state_charge_error
         else (current_state_charge or {}),
     )
+    client.async_list_personal_power_profiles = AsyncMock(return_value=[])
     return client
 
 

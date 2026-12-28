@@ -218,6 +218,9 @@
       },
       "charge_mode": {
         "name": "Modalità di ricarica"
+      },
+      "power_profile": {
+        "name": "Profilo di potenza"
       }
     },
     "number": {
@@ -320,12 +323,12 @@
       "description": "Salva un nuovo profilo di potenza personalizzato (v2)."
     },
     "update_power_profile": {
-      "name": "Aggiorna profilo di potenza",
-      "description": "Aggiorna un profilo di potenza personalizzato (v2)."
+      "name": "Attiva profilo di potenza",
+      "description": "Attiva un profilo di potenza salvato (v2). Per modificarne il contenuto, salvalo di nuovo con lo stesso nome."
     },
     "get_power_profile": {
       "name": "Recupera profilo di potenza",
-      "description": "Recupera un profilo di potenza tramite timestamp."
+      "description": "Recupera il profilo di potenza attivo. Fallisce se nessun profilo è attivo."
     },
     "delete_power_profile": {
       "name": "Elimina profilo di potenza",

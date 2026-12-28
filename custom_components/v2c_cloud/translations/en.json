@@ -218,6 +218,9 @@
       },
       "charge_mode": {
         "name": "Charge mode"
+      },
+      "power_profile": {
+        "name": "Power profile"
       }
     },
     "number": {
@@ -320,12 +323,12 @@
       "description": "Store a personalised power profile (v2)."
     },
     "update_power_profile": {
-      "name": "Update power profile",
-      "description": "Update an existing personalised power profile (v2)."
+      "name": "Activate power profile",
+      "description": "Make a saved power profile the active one (v2). To change its contents, save it again with the same name."
     },
     "get_power_profile": {
       "name": "Get power profile",
-      "description": "Retrieve a personalised power profile using its timestamp."
+      "description": "Retrieve the active power profile. Fails when no profile is active."
     },
     "delete_power_profile": {
       "name": "Delete power profile",

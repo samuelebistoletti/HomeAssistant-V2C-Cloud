@@ -123,6 +123,7 @@ from .const import (
     SERVICE_UPDATE_RFID_TAG,
     TARGET_DAILY_BUDGET,
 )
+from .entity import get_device_state_from_coordinator
 from .local_api import (
     V2CLocalApiError,
     _build_local_interval,
@@ -137,6 +138,7 @@ from .v2c_cloud import (
     V2CRateLimitError,
     V2CRequestError,
     async_gather_devices_state,
+    mark_power_profiles_stale,
 )
 
 # Re-exports of pairings helpers so existing tests and external callers
@@ -992,6 +994,7 @@ def _async_register_services(hass: HomeAssistant) -> None:  # noqa: C901
         call_coroutine: Any,
         *,
         refresh: bool = True,
+        profiles_changed_for: str | None = None,
     ) -> Any:
         try:
             result = await call_coroutine
@@ -1010,6 +1013,12 @@ def _async_register_services(hass: HomeAssistant) -> None:  # noqa: C901
         except V2CLocalApiError as err:
             raise HomeAssistantError(str(err)) from err
 
+        if profiles_changed_for is not None and entry_data is not None:
+            mark_power_profiles_stale(
+                get_device_state_from_coordinator(
+                    entry_data.coordinator, profiles_changed_for
+                )
+            )
         if refresh and entry_data is not None:
             await entry_data.coordinator.async_request_refresh()
         return result
@@ -1433,6 +1442,7 @@ def _async_register_services(hass: HomeAssistant) -> None:  # noqa: C901
             entry_data.client.async_save_personal_power_profile(
                 device_id, name, update_at, profile
             ),
+            profiles_changed_for=device_id,
         )
 
     hass.services.async_register(
@@ -1462,6 +1472,7 @@ def _async_register_services(hass: HomeAssistant) -> None:  # noqa: C901
             entry_data.client.async_update_personal_power_profile(
                 device_id, name, update_at, profile
             ),
+            profiles_changed_for=device_id,
         )
 
     hass.services.async_register(
@@ -1518,6 +1529,7 @@ def _async_register_services(hass: HomeAssistant) -> None:  # noqa: C901
             entry_data.client.async_delete_personal_power_profile(
                 device_id, name, update_at
             ),
+            profiles_changed_for=device_id,
         )
 
     hass.services.async_register(

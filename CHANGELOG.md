@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **`Power profile` select** per charger: shows the active V2C power profile and
+  activates another saved one. Profiles are read from the cloud every 30 minutes
+  per charger on the account (at most 48 calls/day in total), and again right
+  after a change made from Home Assistant.
+
+### Fixed
+
+- `update_power_profile` and `get_power_profile` are now described as what the
+  V2C Cloud does with them: activate a saved profile, and read the active one.
+  `updated_at` is documented in milliseconds instead of as an ISO date.
+
 ## [1.4.0] - 2026-09-16
 
 Stable release. Promotes the `1.4.0` line to general availability after the

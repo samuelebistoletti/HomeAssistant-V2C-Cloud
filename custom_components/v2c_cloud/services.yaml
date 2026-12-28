@@ -316,7 +316,7 @@ create_power_profile:
         text:
     updated_at:
       name: Timestamp
-      description: Data/ora ISO utilizzata per la versione del profilo.
+      description: Millisecondi dall'epoca Unix; deve essere successivo all'ultima modifica.
       required: true
       selector:
         text:
@@ -327,8 +327,8 @@ create_power_profile:
       selector:
         object:
 update_power_profile:
-  name: Aggiorna profilo di potenza
-  description: Modifica un profilo personalizzato esistente.
+  name: Attiva profilo di potenza
+  description: Attiva un profilo salvato. Il contenuto inviato viene ignorato.
   fields:
     device_id:
       name: Device ID
@@ -342,7 +342,7 @@ update_power_profile:
         text:
     updated_at:
       name: Timestamp
-      description: Data/ora ISO da associare all'aggiornamento.
+      description: Millisecondi dall'epoca Unix; deve essere successivo all'ultima modifica.
       required: true
       selector:
         text:
@@ -353,7 +353,7 @@ update_power_profile:
         object:
 get_power_profile:
   name: Recupera profilo di potenza
-  description: Ottiene un profilo specifico utilizzando il timestamp.
+  description: Ottiene il profilo attivo. Fallisce se nessun profilo è attivo.
   fields:
     device_id:
       name: Device ID
@@ -362,7 +362,7 @@ get_power_profile:
         text:
     timestamp:
       name: Timestamp
-      description: Valore updateAt del profilo da recuperare.
+      description: Richiesto dalle API V2C, ma ignorato.
       required: true
       selector:
         text:
